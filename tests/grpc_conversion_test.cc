@@ -70,42 +70,51 @@ TEST(GrpcConversionTest, EmptyDescriptorFromGrpc) {
 // and an unknown proto3 enum value that must survive conversion unchanged.
 TEST(GrpcConversionTest, VariedConversionUnit) {
     for (int unit : {0, 1, 2, 3, 4, 5, 6, 99}) {
+        SCOPED_TRACE("Rate limit unit: " + std::to_string(unit));
+
         RateLimitDescriptor native;
-        native.entries_ = {{"message_type", "marketing"}, {"to_number", "12345"}};
-        native.limit_ = RateLimitDescriptor::Override{5, static_cast<RateLimitUnit>(unit)};
+        native.entries_ = {
+            {"message_type", "marketing"},
+            {"to_number", "12345"}
+        };
+        native.limit_ = RateLimitDescriptor::Override{
+            5, static_cast<RateLimitUnit>(unit)
+        };
         native.hits_addend_ = uint64_t{1} << 40;
         native.is_negative_hits_ = true;
+
         const auto proto = ToProto(native);
-        ASSERT_TRUE(proto.entries_size() == 2);
-        EXPECT_TRUE(proto.entries(0).key() == "message_type");
-        EXPECT_TRUE(proto.entries(0).value() == "marketing");
-        EXPECT_TRUE(proto.entries(1).key() == "to_number");
-        EXPECT_TRUE(proto.entries(1).value() == "12345");
+
+        ASSERT_EQ(proto.entries_size(), 2);
+
+        EXPECT_EQ(proto.entries(0).key(), "message_type");
+        EXPECT_EQ(proto.entries(0).value(), "marketing");
+        EXPECT_EQ(proto.entries(1).key(), "to_number");
+        EXPECT_EQ(proto.entries(1).value(), "12345");
 
         ASSERT_TRUE(proto.has_limit());
-	EXPECT_TRUE(proto.limit().requests_per_unit() == 5);
+        EXPECT_EQ(proto.limit().requests_per_unit(), 5u);
+        EXPECT_EQ(static_cast<int>(proto.limit().unit()), unit);
 
-        EXPECT_TRUE(static_cast<int>(proto.limit().unit()) == unit);
-
-        EXPECT_TRUE(proto.has_hits_addend());
-	EXPECT_TRUE(proto.hits_addend().value() == (uint64_t{1} << 40));
+        ASSERT_TRUE(proto.has_hits_addend());
+        EXPECT_EQ(proto.hits_addend().value(), uint64_t{1} << 40);
         EXPECT_TRUE(proto.is_negative_hits());
 
         const auto restored = FromProto(proto);
 
-        ASSERT_TRUE(restored.entries_size() == 2);
-        EXPECT_TRUE(restored.entries(0).key() == "message_type");
-        EXPECT_TRUE(restored.entries(0).value() == "marketing");
-        EXPECT_TRUE(restored.entries(1).key() == "to_number");
-        EXPECT_TRUE(restored.entries(1).value() == "12345");
+        ASSERT_EQ(restored.entries_size(), 2);
 
-        ASSERT_TRUE(restored.has_limit()); 
-	EXPECT_TRUE(restored.limit().requests_per_unit() == 5);
+        EXPECT_EQ(restored.entries(0).key(), "message_type");
+        EXPECT_EQ(restored.entries(0).value(), "marketing");
+        EXPECT_EQ(restored.entries(1).key(), "to_number");
+        EXPECT_EQ(restored.entries(1).value(), "12345");
 
-        EXPECT_TRUE(static_cast<int>(restored.limit().unit()) == unit);
-		
+        ASSERT_TRUE(restored.has_limit());
+        EXPECT_EQ(restored.limit().requests_per_unit(), 5u);
+        EXPECT_EQ(static_cast<int>(restored.limit().unit()), unit);
+
         ASSERT_TRUE(restored.has_hits_addend());
-	EXPECT_TRUE(restored.hits_addend().value() == (uint64_t{1} << 40));
+        EXPECT_EQ(restored.hits_addend().value(), uint64_t{1} << 40);
 
         EXPECT_TRUE(restored.is_negative_hits());
     }
