@@ -157,7 +157,7 @@ $(BUILD)/libxrpc_conversion.a: $(BUILD)/obj/xrpc_conversion.o
 	$(AR) rcs $@ $^
 
 $(BUILD)/xrpc-conversion-test: tests/cpp/xrpc_conversion_test.cc $(BUILD)/libxrpc_conversion.a
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
+	$(CXX) $(CPPFLAGS) $(GTEST_CPPFLAGS) $(CXXFLAGS) $(LDFLAGS) $^ $(GTEST_LDLIBS) -o $@
 
 $(BUILD)/xrpc-fast-path-test: tests/cpp/xrpc_fast_path_test.cc $(BUILD)/libxrpc_conversion.a
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
