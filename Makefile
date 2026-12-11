@@ -50,6 +50,8 @@ PROTO_OBJS := $(PROTO_CC:.cc=.o) $(GRPC_CC:.cc=.o)
 SOURCES := $(wildcard src/*.cc)
 OBJECTS := $(patsubst src/%.cc,$(BUILD)/obj/%.o,$(SOURCES))
 
+SERVICE_OBJECTS := $(filter-out $(BUILD)/obj/main.o,$(OBJECTS))
+
 ASAN_BUILD ?= build-asan
 TSAN_BUILD ?= build-tsan
 
@@ -63,14 +65,16 @@ TSAN_LDFLAGS := $(LOCAL_LDFLAGS) -fsanitize=thread
 GTEST_CPPFLAGS ?= $(shell pkg-config --clfags gtest_main)
 GTEST_LDLIBS ?= $(shell pkg-config --libs gtest_main)
 
-GTEST_SOURCES := tests/grpc_conversion_test.cc
+GTEST_SOURCES := tests/grpc_conversion_test.cc \
+		 tests/grpc_service_test.cc
+
 GTEST_OBJECTS := $(patsubst tests/%.cc, $(BUILD)/obj/tests/%.o,$(GTEST_SOURCES))
 
 DEPS := $(OBJECTS:.o=.d) \
 	$(PROTO_OBJS:.o=.d) \
 	$(GTEST_OBJECTS:.o=.d)
 
-.PHONY: all clean run test test-unit test-smoke test-wire test-parity test-go-reference-vectors test-integration test-load test-backend-modes backend-client-image asan test-asan tsan test-tsan python-protos install help check-deps deps docker-build docker-test test-grpc-conversion
+.PHONY: all clean run test test-unit test-smoke test-wire test-parity test-go-reference-vectors test-integration test-load test-backend-modes backend-client-image asan test-asan tsan test-tsan python-protos install help check-deps deps docker-build docker-test test-grpc-conversion test-grpc-service
 
 all: $(BUILD)/ratelimit-cpp
 
@@ -101,6 +105,9 @@ deps:
 	@mkdir -p .deps/packages .deps
 	cd .deps/packages && apt-get download libgrpc++-dev libgrpc-dev libgrpc++1 libgrpc10 protobuf-compiler-grpc libhiredis-dev libhiredis0.14 libabsl-dev libre2-dev libc-ares-dev
 	@for package in .deps/packages/*.deb; do dpkg-deb -x "$$package" .deps; done
+
+
+##################### handle grpc dependency #############
 
 $(BUILD)/generated/.stamp: $(PROTO_FILES) | check-deps
 	@mkdir -p $(BUILD)/generated
@@ -147,6 +154,13 @@ $(BUILD)/obj/tests/%.o: tests/%.cc $(BUILD)/generated/.stamp
 $(BUILD)/grpc-conversion-test: $(BUILD)/obj/tests/grpc_conversion_test.o $(BUILD)/obj/grpc_conversion.o $(PROTO_OBJS) 
 	$(CXX) $(CPPFLAGS) $(LDFLAGS) $^ $(GTEST_LDLIBS) $(LDLIBS) -o $@
 
+
+######## grpc service test ###########
+$(BUILD)/grpc-service-test: $(BUILD)/obj/tests/grpc_service_test.o $(SERVICE_OBJECTS) $(PROTO_OBJS)
+	$(CXX) $(LDFLAGS) $^ $(GTEST_LDLIBS) $(LDLIBS) -o $@
+
+test-grpc-service: $(BUILD)/grpc-service-test
+	$(BUILD)/grpc-service-test
 
 test-grpc-conversion: $(BUILD)/grpc-conversion-test
 	$(BUILD)/grpc-conversion-test
