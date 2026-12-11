@@ -51,6 +51,107 @@ protected:
 
 } // inner namespace 
 
+TEST_F(GrpcRequestConversionTest, PreservePresentFields) {
+    ASSERT_EQ(converted.descriptors_size(), 2);
+    const auto& descriptor = converted.descriptors(0);
+
+    ASSERT_TRUE(descriptor.has_limit());
+    EXPECT_EQ(descriptor.limit().requests_per_unit(), 5);
+    EXPECT_EQ(descriptor.limit().unit(), RateLimitUnit::DAY);
+
+    ASSERT_TRUE(descriptor.has_hits_addend());
+    EXPECT_EQ(descriptor.hits_addend().value(), 0);
+
+    EXPECT_TRUE(descriptor.is_negative_hits());
+}
+
+TEST_F(GrpcRequestConversionTest, PreservesAbsentFields) {
+    ASSERT_EQ(converted.descriptors_size(), 2);
+
+    const auto& descriptor = converted.descriptors(1);
+
+    EXPECT_FALSE(descriptor.has_limit());
+    EXPECT_FALSE(descriptor.has_hits_addend());
+    EXPECT_FALSE(descriptor.is_negative_hits());
+}
+
+TEST_F(GrpcRequestConversionTest, FromProtoPreservesFields) {
+    ASSERT_EQ(converted.descriptors_.size(), 2u);
+
+    // First descriptor: optional fields present.
+    const auto& a = converted.descriptors(0);
+
+    ASSERT_EQ(a.entries_.size(), 2u);
+    EXPECT_EQ(a.entries_[0].key_, "message_type");
+    EXPECT_EQ(a.entries_[0].value_, "marketing");
+    EXPECT_EQ(a.entries_[1].key_, "to_number");
+    EXPECT_EQ(a.entries_[1].value_, "12345");
+
+    ASSERT_TRUE(a.limit_.has_value());
+    EXPECT_EQ(a.limit_->requests_per_unit_, 5u);
+    EXPECT_EQ(a.limit_->unit_, RateLimitUnit::DAY);
+
+    ASSERT_TRUE(a.hits_addend_.has_value());
+    EXPECT_EQ(*a.hits_addend_, 0u);
+
+    EXPECT_TRUE(a.is_negative_hits_);
+
+    // Second descriptor: optional fields absent.
+    const auto& b = converted.descriptors_[1];
+
+    ASSERT_EQ(b.entries_.size(), 1u);
+
+    EXPECT_EQ(b.entries_[0].key_, "user");
+    EXPECT_EQ(b.entries_[0].value_, "alice");
+
+    EXPECT_FALSE(b.limit_.has_value());
+    EXPECT_FALSE(b.hits_addend_.has_value());
+    EXPECT_FALSE(b.is_negative_hits_);
+}
+
+
+// Build a native request directly, including an explicitly present default
+// override and a count that would be truncated if converted through uint32.
+TEST_F(GrpcRequestConversionTest, RequestRoundTrip) {
+    const auto round_trip = ToProto(converted);
+
+    EXPECT_EQ(
+        round_trip.SerializeAsString(),
+        request.SerializeAsString()
+    );
+
+    ASSERT_EQ(round_trip.descriptors_size(), 2);
+
+    const auto& a = round_trip.descriptors(0);
+
+    EXPECT_TRUE(a.has_limit());
+
+    ASSERT_TRUE(a.has_hits_addend());
+    EXPECT_EQ(a.hits_addend().value(), 0u);
+
+    const auto& b = round_trip.descriptors(1);
+
+    EXPECT_FALSE(b.has_limit());
+    EXPECT_FALSE(b.has_hits_addend());
+}
+
+TEST_F(GrpcRequestConversionTest, PopulatedRequestPointer) {
+    const auto result = FromProto(&request);
+
+    EXPECT_EQ(result.domain(), "messaging");
+    EXPECT_EQ(result.hits_addend(), 3u);
+    EXPECT_EQ(result.descriptors_size(), 2);
+}
+
+TEST_F(GrpcRequestConversionTest, PointerReferenceEquivalence) {
+    const auto from_pointer = FromProto(&request);
+    const auto from_reference = FromProto(request);
+
+    EXPECT_EQ(
+        ToProto(from_pointer).SerializeAsString(),
+        ToProto(from_reference).SerializeAsString()
+    );
+}
 
 TEST(GrpcConversionTest, EmptyDescriptorFromGrpc) {
     const auto empty = FromProto(rlc::GrpcRateLimitDescriptor{});
@@ -173,87 +274,20 @@ TEST(GrpcConversionTest, NativeRequestToProto) {
     EXPECT_FALSE(output.is_negative_hits());
 }
 
-TEST_F(GrpcRequestConversionTest, PreservePresentFields) {
-    ASSERT_EQ(converted.descriptors_size(), 2);
-    const auto& descriptor = converted.descriptors(0);
+TEST(GrpcConversionTest, EmptyRequestPointer) {
+    const rlc::GrpcRateLimitRequest request;
 
-    ASSERT_TRUE(descriptor.has_limit());
-    EXPECT_EQ(descriptor.limit().requests_per_unit(), 5);
-    EXPECT_EQ(descriptor.limit().unit(), RateLimitUnit::DAY);
+    const auto converted = FromProto(&request);
 
-    ASSERT_TRUE(descriptor.has_hits_addend());
-    EXPECT_EQ(descriptor.hits_addend().value(), 0);
-
-    EXPECT_TRUE(descriptor.is_negative_hits());
+    EXPECT_TRUE(converted.domain().empty());
+    EXPECT_EQ(converted.hits_addend(), 0u);
+    EXPECT_EQ(converted.descriptors_size(), 0);
 }
 
-TEST_F(GrpcRequestConversionTest, PreservesAbsentFields) {
-    ASSERT_EQ(converted.descriptors_size(), 2);
+#ifndef NDEBUG
+TEST(GrpcConversionDeathTest, NullRequestPointer) {
+    const rlc::GrpcRateLimitRequest* request = nullptr;
 
-    const auto& descriptor = converted.descriptors(1);
-
-    EXPECT_FALSE(descriptor.has_limit());
-    EXPECT_FALSE(descriptor.has_hits_addend());
-    EXPECT_FALSE(descriptor.is_negative_hits());
+    EXPECT_DEATH(FromProto(request), "request");
 }
-
-TEST_F(GrpcRequestConversionTest, FromProtoPreservesFields) {
-    ASSERT_EQ(converted.descriptors_.size(), 2u);
-
-    // First descriptor: optional fields present.
-    const auto& a = converted.descriptors(0);
-
-    ASSERT_EQ(a.entries_.size(), 2u);
-    EXPECT_EQ(a.entries_[0].key_, "message_type");
-    EXPECT_EQ(a.entries_[0].value_, "marketing");
-    EXPECT_EQ(a.entries_[1].key_, "to_number");
-    EXPECT_EQ(a.entries_[1].value_, "12345");
-
-    ASSERT_TRUE(a.limit_.has_value());
-    EXPECT_EQ(a.limit_->requests_per_unit_, 5u);
-    EXPECT_EQ(a.limit_->unit_, RateLimitUnit::DAY);
-
-    ASSERT_TRUE(a.hits_addend_.has_value());
-    EXPECT_EQ(*a.hits_addend_, 0u);
-
-    EXPECT_TRUE(a.is_negative_hits_);
-
-    // Second descriptor: optional fields absent.
-    const auto& b = converted.descriptors_[1];
-
-    ASSERT_EQ(b.entries_.size(), 1u);
-
-    EXPECT_EQ(b.entries_[0].key_, "user");
-    EXPECT_EQ(b.entries_[0].value_, "alice");
-
-    EXPECT_FALSE(b.limit_.has_value());
-    EXPECT_FALSE(b.hits_addend_.has_value());
-    EXPECT_FALSE(b.is_negative_hits_);
-}
-
-
-// Build a native request directly, including an explicitly present default
-// override and a count that would be truncated if converted through uint32.
-TEST_F(GrpcRequestConversionTest, RequestRoundTrip) {
-    const auto round_trip = ToProto(converted);
-
-    EXPECT_EQ(
-        round_trip.SerializeAsString(),
-        request.SerializeAsString()
-    );
-
-    ASSERT_EQ(round_trip.descriptors_size(), 2);
-
-    const auto& a = round_trip.descriptors(0);
-
-    EXPECT_TRUE(a.has_limit());
-
-    ASSERT_TRUE(a.has_hits_addend());
-    EXPECT_EQ(a.hits_addend().value(), 0u);
-
-    const auto& b = round_trip.descriptors(1);
-
-    EXPECT_FALSE(b.has_limit());
-    EXPECT_FALSE(b.has_hits_addend());
-}
-
+#endif
