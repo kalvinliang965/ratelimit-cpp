@@ -87,21 +87,17 @@ The Go reference is pinned as a submodule at `third_party/ratelimit`. Clone with
 `--recurse-submodules`, or run `git submodule update --init --recursive` in an
 existing checkout to get the pinned revision.
 
-`make test-parity` also builds the pinned Go reference and compares every
-serialized gRPC response, gRPC error, and final Redis counters. It tests 199
-request comparisons across the policy and cache behaviors listed above.
+`make test-parity` also builds the pinned Go reference and compares serialized
+gRPC responses, application error codes and details, and final Redis counters.
 
 ```sh
 make test
 make test-parity
 ```
 
-The malformed-wire assertion remains byte-exact. Go protobuf v1.36.11
-deliberately chooses either an ASCII space or U+00A0 after `proto:` from a
-hash of the running Go executable. Therefore, an independently rebuilt Go
-reference can report a real status-detail mismatch even when every normal API
-behavior agrees; the result is not normalized. The pinned Docker reference
-currently emits U+00A0, which is the value used by this C++ build.
+Malformed protobuf requests must return gRPC `INTERNAL` in both implementations.
+The test logs differences in the runtime-generated error details. The response
+to the valid request with an unknown field is still compared byte-for-byte.
 
 The checked-in `proto/reference.pb` pins the exact API descriptors imported by
 the Go reference. `scripts/vendor_protos.py` creates the C++ schemas from that
