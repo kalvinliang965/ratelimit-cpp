@@ -67,7 +67,7 @@ TSAN_CXXFLAGS := -O1 -g -fno-omit-frame-pointer -fsanitize=thread
 TSAN_LDFLAGS := $(LOCAL_LDFLAGS) -fsanitize=thread
 
 # Gtest variables
-GTEST_CPPFLAGS ?= $(shell pkg-config --clfags gtest_main)
+GTEST_CPPFLAGS ?= $(shell pkg-config --cflags gtest_main 2>/dev/null)
 GTEST_LDLIBS ?= $(shell pkg-config --libs gtest_main)
 
 GTEST_SOURCES := tests/grpc_conversion_test.cc \
@@ -91,9 +91,11 @@ help:
 	@echo 'make [-j4]           Build the standalone C++ service'
 
 	@echo 'make test            Quick checks: config unit test, wire codec, C++ smoke scenarios'
-	@echo 'make test-all        Every suite below except Docker backend modes and sanitizers (Go required)'
-	@echo 'make test-wire       Standalone wire codec and JSON round-trip tests'
-	@echo 'make test-parity     Byte-compare C++ and the pinned Go reference on every parity scenario'
+	@echo 'make test-all        Local C++ and pytest suites (Go required)'
+	@echo 'make test-wire       Wire codec, JSON round trips, and gRPC conversion GoogleTests'
+	@echo 'make test-grpc-conversion Run protobuf conversion GoogleTests'
+	@echo 'make test-grpc-service Run the typed gRPC service GoogleTest with Docker Redis'
+	@echo 'make test-parity     Compare C++ and the pinned Go reference on every parity scenario'
 	@echo 'make test-load       Multi-client concurrency, restart and Redis recovery (C++/Go)'
 	@echo 'make test-integration Black-box Redis/gRPC/restart/failure checks (C++/Go)'
 	@echo 'make test-go-reference-vectors Unmodified Go test fixtures through real C++/Go services'
@@ -247,9 +249,6 @@ test-unit: $(BUILD)/config-test
 python-protos: $(BUILD)/generated/.stamp
 	$(PYTHON) scripts/python_protos.py $(BUILD)/api.pb $(BUILD)/python
 
-test-smoke: all python-protos
-	$(PYTHON) tests/parity.py --cpp $(BUILD)/ratelimit-cpp --generated $(BUILD)/python
-
 .PHONY: $(BUILD)/ratelimit-go
 
 $(BUILD)/ratelimit-go:
@@ -281,7 +280,7 @@ backend-client-image:
 	docker build --tag ratelimit-cpp-validation-client:latest --file docker/client.Dockerfile .
 test-backend-modes: all python-protos $(BUILD)/ratelimit-go backend-client-image
 	$(PYTEST) tests/integration/test_backend_modes.py $(GO_TEST_ARGS) --docker-backends $(PYTEST_ARGS)
-# Every suite except Docker Cluster/Sentinel and the sanitizer builds.
+# Local C++ and pytest suites. Docker and sanitizer suites run separately.
 test-all: test-unit test-wire all dpo-client python-protos $(BUILD)/ratelimit-go $(BUILD)/ratelimit-packet-codec-test
 	$(BUILD)/ratelimit-packet-codec-test
 	$(PYTEST) tests $(GO_TEST_ARGS) --dpo-client=$(BUILD)/ratelimit-client-socket $(PYTEST_ARGS)

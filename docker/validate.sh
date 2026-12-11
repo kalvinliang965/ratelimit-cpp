@@ -40,8 +40,8 @@ done
   --target ratelimit-cpp:8081 --redis redis-cpp:6379
 
 # The comparator starts both implementations from fresh, equivalent Redis
-# state.  Every deterministic protobuf byte, gRPC error, response metadata,
-# descriptor order, header field, Redis value, and TTL must match exactly.
+# state. Responses, metadata, Redis values and TTLs must match exactly.
+# Malformed requests require INTERNAL and log any differences in error details.
 "${compose[@]}" run --rm client --mode compare \
   --cpp-target ratelimit-cpp:8081 --go-target ratelimit-go:8081 \
   --cpp-redis redis-cpp:6379 --go-redis redis-go:6379

@@ -1,9 +1,9 @@
-"""Parity scenarios from parity_suite.  Each scenario starts its own servers and
-Redis (scenarios differ in policy and environment).  With --go every response,
-gRPC error and final Redis state is compared byte-for-byte with Go; without it,
-the scenario's own checks run against C++ alone (like `make test-smoke`).
+"""Run parity scenarios with a separate Redis and server for each policy.
 
-    uv run --locked pytest tests/test_parity.py --go=build/ratelimit-go -k metadata
+Pass --go to compare responses, application errors, and final Redis state.
+The malformed-wire case requires INTERNAL and logs error-detail differences.
+
+    uv run --locked pytest tests/parity/test_parity.py --go=build/ratelimit-go -k metadata
 """
 
 import pytest

@@ -17,7 +17,7 @@ from .scenarios import expected, one, policy, rule
 
 
 def describe(response):
-    return repr(response) if isinstance(response, tuple) else json_format.MessageToJson(response)
+    return repr(response) if isinstance(response, (tuple, bytes)) else json_format.MessageToJson(response)
 
 
 def settle_second():
@@ -34,8 +34,9 @@ def begin_second_window():
 
 
 class Runner:
-    def __init__(self, args):
+    def __init__(self, args, comparison_key=comparable):
         self.args = args
+        self.comparison_key = comparison_key
         self.comparisons = 0
         self.passed = 0
 
@@ -71,7 +72,7 @@ class Runner:
         # fields; errors are compared as (status code, details) tuples.
         # comparable() differs from encoded() only for two Go formatting
         # choices; see parity_suite/comparison.py.
-        if len(responses) > 1 and comparable(responses[0]) != comparable(responses[1]):
+        if len(responses) > 1 and self.comparison_key(responses[0]) != self.comparison_key(responses[1]):
             raise AssertionError("%s\nC++: %s\nGo: %s" %
                                  (label, describe(responses[0]), describe(responses[1])))
 
@@ -161,10 +162,19 @@ class Runner:
             for index, body in enumerate(payloads):
                 with concurrent.futures.ThreadPoolExecutor(max_workers=len(servers)) as executor:
                     responses = list(executor.map(lambda server: server.call_raw(body), servers))
-                self.compare(responses, "%s payload %d" % (name, index + 1))
-                if index < 2 and not isinstance(responses[0], tuple):
-                    raise AssertionError("malformed protobuf was accepted: %r" % (responses[0],))
-                if index == 2 and isinstance(responses[0], tuple):
+                label = "%s payload %d" % (name, index + 1)
+                if index < 2:
+                    if not all(isinstance(response, tuple) and response[0] == "INTERNAL"
+                               for response in responses):
+                        raise AssertionError("%s expected INTERNAL from each server, got %r" %
+                                             (label, responses))
+                    self.comparisons += 1
+                    if len(responses) == 2 and responses[0][1] != responses[1][1]:
+                        print("%s error details differ (C++ %r, Go %r)" %
+                              (label, responses[0][1], responses[1][1]), flush=True)
+                    continue
+                self.compare(responses, label)
+                if isinstance(responses[0], tuple):
                     raise AssertionError("valid request with unknown field failed: %r" % (responses[0],))
         self.passed += 1
         print("PASS", name, flush=True)

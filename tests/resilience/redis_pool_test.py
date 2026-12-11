@@ -79,23 +79,33 @@ class Admin:
         self.port, self.cafile = port, cafile
 
     def __call__(self, *args):
+        return self._commands(args)[0]
+
+    def _commands(self, *commands):
+        context = ssl.create_default_context(cafile=self.cafile) if self.cafile else None
         raw = socket.create_connection(("127.0.0.1", self.port), timeout=3)
-        if self.cafile:
-            context = ssl.create_default_context(cafile=self.cafile)
+        if context:
             raw = context.wrap_socket(raw, server_hostname="127.0.0.1")
-        with raw:
-            data = [str(a).encode() for a in args]
-            raw.sendall(b"*%d\r\n" % len(data) + b"".join(b"$%d\r\n%s\r\n" % (len(a), a) for a in data))
-            return resp_read(raw.makefile("rb"))
+        with raw, raw.makefile("rb") as stream:
+            replies = []
+            for args in commands:
+                data = [str(arg).encode() for arg in args]
+                raw.sendall(b"*%d\r\n" % len(data) + b"".join(
+                    b"$%d\r\n%s\r\n" % (len(arg), arg) for arg in data))
+                replies.append(resp_read(stream))
+            return replies
+
+    def client_list(self):
+        """Return the inspection connection ID and the rows it sees."""
+        own_id, listing = self._commands(("CLIENT", "ID"), ("CLIENT", "LIST"))
+        clients = [dict(item.split("=", 1) for item in line.split() if "=" in item)
+                   for line in listing.splitlines()]
+        return own_id, clients
 
     def service_client_ids(self):
-        """Ids of the service's connections (every client except this CLIENT LIST)."""
-        ids = set()
-        for line in self("CLIENT", "LIST").splitlines():
-            fields = dict(item.split("=", 1) for item in line.split() if "=" in item)
-            if fields.get("cmd") != "client|list":
-                ids.add(int(fields["id"]))
-        return ids
+        """Return every client ID except the inspection connection's own ID."""
+        own_id, clients = self.client_list()
+        return {int(client["id"]) for client in clients} - {own_id}
 
 
 def sockets_to_port(pid, port):

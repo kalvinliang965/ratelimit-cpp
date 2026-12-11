@@ -66,7 +66,7 @@ def pytest_generate_tests(metafunc):
 
 def pytest_terminal_summary(terminalreporter, config):
     for label, runner in config.stash.get(RUNNERS, {}).items():
-        terminalreporter.write_line("%s: %d exact response comparisons" % (label, runner.comparisons))
+        terminalreporter.write_line("%s: %d request comparisons" % (label, runner.comparisons))
 
 
 @pytest.fixture(scope="session")

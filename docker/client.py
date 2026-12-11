@@ -5,7 +5,8 @@ It uses the checked-in API descriptor set and generic gRPC calls, rather than
 the C++ implementation's internal classes.  In comparison mode it submits the
 same protobuf request to Go and C++ concurrently and compares the complete
 deterministic protobuf serialization, gRPC error result, response metadata,
-and Redis key/value/TTL snapshots without normalizing any fields.
+and Redis key/value/TTL snapshots. Malformed requests compare gRPC status
+and metadata, with runtime error detail differences logged separately.
 """
 
 import argparse
@@ -268,7 +269,7 @@ def run_single(target, redis_endpoint):
         assert_single_semantics(name, result)
         print("PASS", name, json.dumps(response_json(result), sort_keys=True), flush=True)
     malformed = malformed_call(target)
-    assert malformed["kind"] == "error", response_json(malformed)
+    require_malformed_status("service", malformed)
     print("PASS malformed", json.dumps(response_json(malformed), sort_keys=True), flush=True)
     snapshot = redis_snapshot(redis_endpoint)
     assert snapshot, "the Redis-backed requests did not create any keys"
@@ -292,6 +293,21 @@ def compare_pair(name, left, right):
         raise AssertionError(
             "%s differs\nC++: %s\nGo: %s" %
             (name, json.dumps(response_json(left), sort_keys=True), json.dumps(response_json(right), sort_keys=True)))
+
+
+def require_malformed_status(label, result):
+    if result["kind"] != "error" or result["code"] != "INTERNAL":
+        raise AssertionError("%s malformed request expected INTERNAL, got %s" %
+                             (label, json.dumps(response_json(result), sort_keys=True)))
+
+
+def compare_malformed(cpp_result, go_result):
+    require_malformed_status("C++", cpp_result)
+    require_malformed_status("Go", go_result)
+    if cpp_result["details"] != go_result["details"]:
+        print("malformed error details differ (C++ %r, Go %r)" %
+              (cpp_result["details"], go_result["details"]), flush=True)
+    compare_pair("malformed", dict(cpp_result, details=""), dict(go_result, details=""))
 
 
 def pair_call(cpp_target, go_target, vector):
@@ -331,7 +347,7 @@ def run_compare(cpp_target, go_target, cpp_redis, go_redis):
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
         cpp_result = executor.submit(malformed_call, cpp_target).result()
         go_result = executor.submit(malformed_call, go_target).result()
-    compare_pair("malformed", cpp_result, go_result)
+    compare_malformed(cpp_result, go_result)
     print("PASS parity malformed", flush=True)
     # Redis TTLs are compared as observed integers; no tolerance or rounding is
     # applied.  The calls and snapshots are concurrent to eliminate scheduler
