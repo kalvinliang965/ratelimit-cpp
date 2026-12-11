@@ -6,18 +6,21 @@
 namespace rlc {
 
 class Service {
- public:
+
+public:
   Service();
-  ~Service();
-  void setConfig(std::shared_ptr<Config> config);
-  std::shared_ptr<Config> getConfig() const;
-  bool backendHealthy() const;
-  void recordConfigLoad(bool success);
-  std::string statsDump() const;
-  RateLimitStatus ShouldRateLimit(const RateLimitRequest*, RateLimitResponse*);
- private:
-  struct Impl;
-  std::unique_ptr<Impl> impl_;
+    ~Service();
+    void setConfig(std::shared_ptr<Config> config);
+    std::shared_ptr<Config> getConfig() const;
+    bool backendHealthy() const;
+    void recordConfigLoad(bool success);
+    std::string statsDump() const;
+    RateLimitStatus ShouldRateLimit(const RateLimitRequest*, RateLimitResponse*);
+ 
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+
 };
 
 }
