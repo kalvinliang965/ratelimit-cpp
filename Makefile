@@ -70,6 +70,9 @@ GTEST_SOURCES := tests/grpc_conversion_test.cc \
 
 GTEST_OBJECTS := $(patsubst tests/%.cc, $(BUILD)/obj/tests/%.o,$(GTEST_SOURCES))
 
+TEST_REDIS_PORT ?= 16379
+TEST_REDIS_IMAGE ?= redis:7-alpine
+
 DEPS := $(OBJECTS:.o=.d) \
 	$(PROTO_OBJS:.o=.d) \
 	$(GTEST_OBJECTS:.o=.d)
@@ -160,6 +163,20 @@ $(BUILD)/grpc-service-test: $(BUILD)/obj/tests/grpc_service_test.o $(SERVICE_OBJ
 	$(CXX) $(LDFLAGS) $^ $(GTEST_LDLIBS) $(LDLIBS) -o $@
 
 test-grpc-service: $(BUILD)/grpc-service-test
+	@set -e; \
+	cid=$$(docker run --rm -d \
+		-p 127.0.0.1:$(TEST_REDIS_PORT):6379 \
+		$(TEST_REDIS_IMAGE)); \
+	trap 'docker rm -f "$$cid" >/dev/null 2>&1 || true' EXIT; \
+	attempts=0; \
+	until docker exec "$$cid" redis-cli ping 2>/dev/null | grep -qx PONG; do \
+		attempts=$$((attempts + 1)); \
+		if [ "$$attempts" -ge 20 ]; then exit 1; fi; \
+		sleep 1; \
+	done; \
+	REDIS_SOCKET_TYPE=tcp \
+	REDIS_URL=127.0.0.1:$(TEST_REDIS_PORT) \
+	REDIS_TYPE=SINGLE \
 	$(BUILD)/grpc-service-test
 
 test-grpc-conversion: $(BUILD)/grpc-conversion-test
