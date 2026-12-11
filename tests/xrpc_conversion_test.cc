@@ -7,21 +7,31 @@
 
 // This test models a 1,500-byte packet with a 34-byte DPO header.
 namespace wire {
+
 using namespace xrpc_conversion;
+
 constexpr size_t kHeaderSize = 34;
+
 constexpr size_t kMaxPacketBytes = 1500;
+
 constexpr size_t kMaxPayloadBytes = kMaxPacketBytes - kHeaderSize;
+
 inline Bytes encode_request(const rlc::RateLimitRequest& value) { return xrpc_conversion::encode_request(value, kMaxPayloadBytes); }
 inline rlc::RateLimitRequest decode_request(const uint8_t* data, size_t size) { return xrpc_conversion::decode_request(data, size, kMaxPayloadBytes); }
 inline Bytes encode_statuses(const Statuses& value) { return xrpc_conversion::encode_statuses(value, kMaxPayloadBytes); }
 inline Statuses decode_statuses(const uint8_t* data, size_t size) { return xrpc_conversion::decode_statuses(data, size, kMaxPayloadBytes); }
 inline Bytes encode_response(const rlc::RateLimitResponse& value) { return xrpc_conversion::encode_response(value, kMaxPayloadBytes); }
+
 inline rlc::RateLimitResponse decode_response(const uint8_t* data, size_t size, rlc::RateLimitResponse::Code code) { return xrpc_conversion::decode_response(data, size, code, kMaxPayloadBytes); }
+
 } // namespace wire
+//
 using Response = rlc::RateLimitResponse;
+
 static void check(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
 }
+
 static void rejects(const std::function<void()>& action) {
     try { action(); } catch (const std::runtime_error&) { return; }
     throw std::runtime_error("expected rejection");

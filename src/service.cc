@@ -105,6 +105,7 @@ std::string overrideString(const RateLimitDescriptor& descriptor) {
   std::string value;
   if (limit.requests_per_unit()) value = "requests_per_unit:" + std::to_string(limit.requests_per_unit());
   if (limit.unit() != RateLimitUnit::UNKNOWN) {
+    // go binary has two space
     if (!value.empty()) value += " ";
     value += "unit:" + rlc::to_string(limit.unit());
   }
@@ -174,7 +175,7 @@ struct ResponseSettings {
   std::string request_remaining_header = env("LIMIT_REQUEST_REMAINING_HEADER", "RateLimit-Remaining");
   std::string request_reset_header = env("LIMIT_REQUEST_RESET_HEADER", "RateLimit-Reset");
 };
-}
+} // namespace
 
 struct Service::Impl {
   mutable std::mutex config_mutex;

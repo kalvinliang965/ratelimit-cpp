@@ -1,7 +1,7 @@
 #include "service.h"
 #include "runtime.h"
 #include "health_service.h"
-#include "raw_grpc.h"
+#include "grpc_service.h"
 #include "tls_proxy.h"
 #include "xds.h"
 #include <grpcpp/grpcpp.h>
@@ -342,10 +342,10 @@ void run_grpc_server(
 	builder.AddChannelArgument(GRPC_ARG_MAX_CONNECTION_AGE_GRACE_MS,static_cast<int>(durationMillis(env("GRPC_MAX_CONNECTION_AGE_GRACE","1h"))));
 	builder.SetMaxReceiveMessageSize(4*1024*1024);
 
-	RawGrpcService grpc_service(service);
+	GrpcService grpc_service(service);
 	HealthService health_service;
 	health_service.setServing(healthy());
-	auto completion_queue=builder.AddCompletionQueue();
+
 	if(tls_san_proxy)  {
 		builder.AddListeningPort(tls_proxy_upstream->grpcAddress(),grpc::InsecureServerCredentials());
 	} else {
@@ -355,13 +355,15 @@ void run_grpc_server(
 	builder.RegisterService(&health_service);
 
 	auto server = builder.BuildAndStart();
+
 	if(!server) {
 		throw std::runtime_error("cannot start gRPC server at "+listen);
 	}
+
 	if(tls_san_proxy) {
 		tls_proxy_upstream->lockDownSocket();
 	}
-	grpc_service.start(completion_queue.get());
+
 	std::unique_ptr<TlsProxy> tls_proxy;
 	if(tls_san_proxy) {
 		TlsProxyConfig proxy_config;
@@ -380,7 +382,8 @@ void run_grpc_server(
 		try { tls_proxy->start(); }
 		catch(...) {
 			server->Shutdown(std::chrono::system_clock::now()+std::chrono::seconds(5));
-			completion_queue->Shutdown(); grpc_service.join(); server->Wait(); throw;
+			server->Wait();
+			throw;
 		}
 	}
 	while(!quit) { 
@@ -390,8 +393,6 @@ void run_grpc_server(
 	if(tls_proxy) tls_proxy->stop();
 	health_service.shutdown();
 	server->Shutdown(std::chrono::system_clock::now()+std::chrono::seconds(5));
-	completion_queue->Shutdown();
-	grpc_service.join();
 	server->Wait();
 	if(tls_proxy_upstream) tls_proxy_upstream->cleanup();
 }
