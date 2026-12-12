@@ -37,9 +37,9 @@ def test_request_packets(dpo_client, dpo_root):
     dpo_client_test.test_request_packets(dpo_client, dpo_root)
 
 
-def test_responses(dpo_client, generated_if_available):
+def test_responses(dpo_client: str, generated: str):
     # With the generated modules, --json output is also loaded as RateLimitResponse.
-    dpo_client_test.test_responses(dpo_client, generated_if_available)
+    dpo_client_test.test_responses(dpo_client, generated)
 
 
 def test_cli(dpo_client):
