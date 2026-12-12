@@ -27,6 +27,7 @@ GO_PROTO_ERROR_PREFIX = "proto: "
 def _override_type():
     # Imported lazily: the generated modules are on sys.path only after load_protos().
     from envoy.extensions.common.ratelimit.v3 import ratelimit_pb2
+
     return ratelimit_pb2.RateLimitDescriptor.RateLimitOverride
 
 
@@ -53,6 +54,7 @@ def comparable(result):
     if isinstance(result, tuple):
         code, details = result
         return encoded((code, canonical_error_details(details))), ()
+
     if isinstance(result, bytes) or not result.HasField("dynamic_metadata"):
         return encoded(result), ()
     # Look up map keys with `in` first: indexing a missing key would insert it.
@@ -62,7 +64,9 @@ def comparable(result):
     copy = type(result)()
     copy.CopyFrom(result)
     parsed = []
-    for index, item in enumerate(copy.dynamic_metadata.fields["descriptors"].list_value.values):
+    for index, item in enumerate(
+        copy.dynamic_metadata.fields["descriptors"].list_value.values
+    ):
         if not item.HasField("struct_value") or "limit" not in item.struct_value.fields:
             continue
         limit = item.struct_value.fields["limit"]

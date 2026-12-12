@@ -15,9 +15,19 @@ from .comparison import comparable
 from .grpc_server import Server
 from .scenarios import expected, one, policy, rule
 
+from .hints import Response
+from google.protobuf.message import Message
 
-def describe(response):
-    return repr(response) if isinstance(response, (tuple, bytes)) else json_format.MessageToJson(response)
+
+def describe(response: Response) -> str:
+    # tuple -> error... bytes -> raw response
+    if isinstance(response, (tuple, bytes)):
+        return repr(response)
+    elif isinstance(response, Message):
+        # RpcResponse
+        return json_format.MessageToJson(response)
+    else:
+        raise TypeError(f"Unexpected response type: {type(response)}")
 
 
 def settle_second():
@@ -37,7 +47,7 @@ class Runner:
     def __init__(self, args, comparison_key=comparable):
         self.args = args
         self.comparison_key = comparison_key
-        self.comparisons = 0
+        self.comparisons = 0  # purely report metrics on number of comparson
         self.passed = 0
 
     @contextlib.contextmanager
@@ -62,7 +72,15 @@ class Runner:
                 print("  Logs:", directory, flush=True)
                 if not success:
                     for log in directory.glob("*/server.log"):
-                        print("  %s (last lines):\n%s" % (log, "\n".join(log.read_text(errors="replace").splitlines()[-12:])))
+                        print(
+                            "  %s (last lines):\n%s"
+                            % (
+                                log,
+                                "\n".join(
+                                    log.read_text(errors="replace").splitlines()[-12:]
+                                ),
+                            )
+                        )
 
     def compare(self, responses, label):
         self.comparisons += 1
@@ -72,14 +90,20 @@ class Runner:
         # fields; errors are compared as (status code, details) tuples.
         # comparable() differs from encoded() only for two Go formatting
         # choices; see parity_suite/comparison.py.
-        if len(responses) > 1 and self.comparison_key(responses[0]) != self.comparison_key(responses[1]):
-            raise AssertionError("%s\nC++: %s\nGo: %s" %
-                                 (label, describe(responses[0]), describe(responses[1])))
+        if len(responses) > 1 and self.comparison_key(
+            responses[0]
+        ) != self.comparison_key(responses[1]):
+            raise AssertionError(
+                "%s\nC++: %s\nGo: %s"
+                % (label, describe(responses[0]), describe(responses[1]))
+            )
 
     def paired_call(self, servers, req, label, settle=True):
         if settle:
             settle_second()
-        with concurrent.futures.ThreadPoolExecutor(max_workers=len(servers)) as executor:
+        with concurrent.futures.ThreadPoolExecutor(
+            max_workers=len(servers)
+        ) as executor:
             responses = list(executor.map(lambda server: server.call(req), servers))
         self.compare(responses, label)
         return responses[0]
@@ -94,15 +118,22 @@ class Runner:
                 begin_second_window()
             for index, (req, check) in enumerate(steps):
                 response = self.paired_call(
-                    servers, req, "%s, request %d: %s" % (name, index+1, req),
-                    settle=not atomic_second_window)
+                    servers,
+                    req,
+                    "%s, request %d: %s" % (name, index + 1, req),
+                    settle=not atomic_second_window,
+                )
                 if callable(check):
                     check(response)
                 elif check is not None:
                     assert response == check, (name, response, check)
             snapshots = [server.snapshot() for server in servers]
             if len(snapshots) > 1:
-                assert snapshots[0] == snapshots[1], (name, "Redis state differs", snapshots)
+                assert snapshots[0] == snapshots[1], (
+                    name,
+                    "Redis state differs",
+                    snapshots,
+                )
         self.passed += 1
         print("PASS", name, "(%d requests)" % len(steps), flush=True)
 
@@ -116,13 +147,26 @@ class Runner:
                 with concurrent.futures.ThreadPoolExecutor(max_workers=12) as executor:
                     return list(executor.map(lambda _: server.call(req), range(64)))
 
-            with concurrent.futures.ThreadPoolExecutor(max_workers=len(servers)) as executor:
+            with concurrent.futures.ThreadPoolExecutor(
+                max_workers=len(servers)
+            ) as executor:
                 responses = list(executor.map(bombard, servers))
             for group in responses:
-                assert sum(not isinstance(r, tuple) and r.overall_code == scenarios.rls.RateLimitResponse.OK for r in group) == 17
+                assert (
+                    sum(
+                        not isinstance(r, tuple)
+                        and r.overall_code == scenarios.rls.RateLimitResponse.OK
+                        for r in group
+                    )
+                    == 17
+                )
             if len(responses) > 1:
-                assert sorted(map(encoded, responses[0])) == sorted(map(encoded, responses[1])), "Concurrent response multisets differ"
-                assert servers[0].snapshot() == servers[1].snapshot(), "Concurrent Redis states differ"
+                assert sorted(map(encoded, responses[0])) == sorted(
+                    map(encoded, responses[1])
+                ), "Concurrent response multisets differ"
+                assert servers[0].snapshot() == servers[1].snapshot(), (
+                    "Concurrent Redis states differ"
+                )
             self.comparisons += 64
         self.passed += 1
         print("PASS", name, "(64 requests, 12 workers)", flush=True)
@@ -131,23 +175,32 @@ class Runner:
         name = "valid_and_invalid_config_reload"
         with self.servers(name, policy(rule("reload", 7)), {}) as servers:
             req = one("reload", hits=0)
-            expected(scenarios.rls.RateLimitResponse.OK, [7])(self.paired_call(servers, req, name + " before"))
+            expected(scenarios.rls.RateLimitResponse.OK, [7])(
+                self.paired_call(servers, req, name + " before")
+            )
             for server in servers:
                 server.write_config(policy(rule("reload", 11)))
             for server in servers:
                 deadline = time.monotonic() + 8
                 while time.monotonic() < deadline:
                     result = server.call(req)
-                    if not isinstance(result, tuple) and result.statuses[0].current_limit.requests_per_unit == 11:
+                    if (
+                        not isinstance(result, tuple)
+                        and result.statuses[0].current_limit.requests_per_unit == 11
+                    ):
                         break
                     time.sleep(0.1)
                 else:
                     raise AssertionError("Configuration reload was not observed")
-            expected(scenarios.rls.RateLimitResponse.OK, [11])(self.paired_call(servers, req, name + " after"))
+            expected(scenarios.rls.RateLimitResponse.OK, [11])(
+                self.paired_call(servers, req, name + " after")
+            )
             for server in servers:
                 server.write_config(policy(rule("reload", 11, unit="invalid")))
             time.sleep(0.6)
-            expected(scenarios.rls.RateLimitResponse.OK, [11])(self.paired_call(servers, req, name + " invalid retained"))
+            expected(scenarios.rls.RateLimitResponse.OK, [11])(
+                self.paired_call(servers, req, name + " invalid retained")
+            )
         self.passed += 1
         print("PASS", name, flush=True)
 
@@ -160,21 +213,34 @@ class Runner:
             # Unknown fields must be ignored by both implementations.
             payloads = [b"\x0a", b"\x80", b"\x0a\x06parity\x12\x00\x98\x06\x01"]
             for index, body in enumerate(payloads):
-                with concurrent.futures.ThreadPoolExecutor(max_workers=len(servers)) as executor:
-                    responses = list(executor.map(lambda server: server.call_raw(body), servers))
+                with concurrent.futures.ThreadPoolExecutor(
+                    max_workers=len(servers)
+                ) as executor:
+                    responses = list(
+                        executor.map(lambda server: server.call_raw(body), servers)
+                    )
                 label = "%s payload %d" % (name, index + 1)
                 if index < 2:
-                    if not all(isinstance(response, tuple) and response[0] == "INTERNAL"
-                               for response in responses):
-                        raise AssertionError("%s expected INTERNAL from each server, got %r" %
-                                             (label, responses))
+                    if not all(
+                        isinstance(response, tuple) and response[0] == "INTERNAL"
+                        for response in responses
+                    ):
+                        raise AssertionError(
+                            "%s expected INTERNAL from each server, got %r"
+                            % (label, responses)
+                        )
                     self.comparisons += 1
                     if len(responses) == 2 and responses[0][1] != responses[1][1]:
-                        print("%s error details differ (C++ %r, Go %r)" %
-                              (label, responses[0][1], responses[1][1]), flush=True)
+                        print(
+                            "%s error details differ (C++ %r, Go %r)"
+                            % (label, responses[0][1], responses[1][1]),
+                            flush=True,
+                        )
                     continue
                 self.compare(responses, label)
                 if isinstance(responses[0], tuple):
-                    raise AssertionError("valid request with unknown field failed: %r" % (responses[0],))
+                    raise AssertionError(
+                        "valid request with unknown field failed: %r" % (responses[0],)
+                    )
         self.passed += 1
         print("PASS", name, flush=True)
