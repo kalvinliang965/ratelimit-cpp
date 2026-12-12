@@ -14,8 +14,8 @@ from copy import copy
 
 
 @pytest.fixture(scope="session")
-def parity_runners(options, report_comparisons) -> list[Runner]:
-    runners: list[Runner] = []
+def parity_runners(options, report_comparisons) -> List[Runner]:
+    runners: List[Runner] = []
 
     if options.cpp:
         if options.go:
