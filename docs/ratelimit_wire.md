@@ -5,9 +5,9 @@ It does not include gRPC, Protobuf, or generated DPO headers.
 
 - `include/xrpc_conversion.h` declares the interface and payload limits.
 - `src/xrpc_conversion.cc` implements the encoder and decoder.
-- `tests/xrpc_conversion_test.cc` tests known bytes, optional fields, malformed
-  input, binary data, and payload boundaries.
-- `tests/xrpc_conversion_json.cc` provides JSON-to-C++ and wire round trips.
+- `tests/cpp/xrpc_conversion_test.cc` uses GoogleTest for known bytes, optional
+  fields, malformed input, binary data, and payload boundaries.
+- `tests/cpp/xrpc_conversion_json.cc` provides JSON-to-C++ and wire round trips.
 - `tests/fixtures/ratelimit_wire/` contains example JSON inputs.
 
 From the repository root:
