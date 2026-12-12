@@ -18,11 +18,16 @@ class GrpcServer(_BaseServer):
         self.port = free_port()
 
     def start(self):
-        env = self.prepare({
-            "GRPC_HOST": "127.0.0.1", "GRPC_PORT": str(self.port),
-            "HOST": "127.0.0.1", "PORT": str(free_port()),
-            "DEBUG_HOST": "127.0.0.1", "DEBUG_PORT": str(free_port()),
-        })
+        env = self.prepare(
+            {
+                "GRPC_HOST": "127.0.0.1",
+                "GRPC_PORT": str(self.port),
+                "HOST": "127.0.0.1",
+                "PORT": str(free_port()),
+                "DEBUG_HOST": "127.0.0.1",
+                "DEBUG_PORT": str(free_port()),
+            }
+        )
         process = self.launch([self.binary], "server", env)
         self.channel = grpc.insecure_channel("127.0.0.1:%d" % self.port)
         deadline = time.monotonic() + 12
@@ -34,14 +39,16 @@ class GrpcServer(_BaseServer):
                 self.rpc = self.channel.unary_unary(
                     METHOD,
                     request_serializer=scenarios.rls.RateLimitRequest.SerializeToString,
-                    response_deserializer=scenarios.rls.RateLimitResponse.FromString)
+                    response_deserializer=scenarios.rls.RateLimitResponse.FromString,
+                )
                 # Deliberately bypass protobuf parsing in the client so the
                 # server, rather than Python's message constructor, receives
                 # malformed gRPC payloads.
                 self.raw_rpc = self.channel.unary_unary(
                     METHOD,
                     request_serializer=lambda body: body,
-                    response_deserializer=lambda body: body)
+                    response_deserializer=lambda body: body,
+                )
                 return self
             except grpc.FutureTimeoutError:
                 pass
@@ -63,7 +70,3 @@ class GrpcServer(_BaseServer):
         if self.channel:
             self.channel.close()
         super().close()
-
-
-# runner.py and load.py use this name for the gRPC server.
-Server = GrpcServer

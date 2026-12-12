@@ -7,12 +7,15 @@ import shutil
 import tempfile
 import time
 
+from typing import List
+
 from google.protobuf import json_format
 
 from common.support import encoded
 from . import scenarios
 from .comparison import comparable
-from .grpc_server import Server
+from .grpc_server import GrpcServer
+from .server import Server as _BaseServer
 from .scenarios import expected, one, policy, rule
 
 from .hints import Response
@@ -52,15 +55,25 @@ class Runner:
 
     @contextlib.contextmanager
     def servers(self, name, config, settings):
+
         directory = Path(tempfile.mkdtemp(prefix="ratelimit-cpp-%s-" % name))
-        binaries = [self.args.cpp] + ([self.args.go] if self.args.go else [])
-        servers = []
+
+        # TODO: add in dpo server
+        backends = [
+            ("cpp", GrpcServer, self.args.cpp),
+            ("go", GrpcServer, self.args.go),
+        ]
+
+        servers: List[_BaseServer] = []
         success = False
         try:
-            for label, binary in zip(["cpp", "go"], binaries):
-                server = Server(binary, directory / label, config, settings)
+            for label, server_type, binary in backends:
+                if not binary:
+                    continue
+                server = server_type(binary, directory / label, config, settings)
                 servers.append(server)
                 server.start()
+
             yield servers
             success = True
         finally:
