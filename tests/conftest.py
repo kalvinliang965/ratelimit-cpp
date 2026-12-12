@@ -47,28 +47,27 @@ def pytest_addoption(parser):
     )
 
     group.addoption(
-        "--dpo-client",
-        default="build/ratelimit-client-socket",
-        help="DPO socket client binary from `make dpo-client` (default: %(default)s)",
-    )
-
-    # TODO: might might not need this later
-    group.addoption(
-        "--dpo-root",
-        default=None,
-        help="smartnic-generic-rpc checkout; ratelimit.dpo and the generated header are read as text",
-    )
-
-    group.addoption(
         "--docker-backends",
         action="store_true",
         help="run the Redis Cluster/Sentinel tests, which start Docker containers",
     )
 
     group.addoption(
-        "--dpo-server",
+        "--dpo-root",
         default=None,
-        help="DPO rate-limit server executable",
+        help="Path to the smartnic-generic-rpc checkout",
+    )
+
+    group.addoption(
+        "--dpo-server",
+        default="software/build/socket-local/bin/ratelimit_server_socket",
+        help="DPO server executable relative to --dpo-root",
+    )
+
+    group.addoption(
+        "--dpo-client",
+        default="build/ratelimit-client-socket",
+        help="DPO client executable relative to the working directory",
     )
 
 
@@ -119,11 +118,50 @@ def pytest_terminal_summary(terminalreporter, config):
 
 
 @pytest.fixture(scope="session")
-def protos(pytestconfig):
+def protos(pytestconfig: pytest.Config):
     error = pytestconfig.stash[PROTOS_ERROR]
     if error:
         pytest.skip(error)
     return scenarios.rls
+
+
+@pytest.fixture(scope="session")
+def dpo_root(pytestconfig: pytest.Config) -> str | None:
+    path = pytestconfig.getoption("dpo_root")
+
+    if path is None:
+        return None
+
+    if not isinstance(path, str):
+        raise pytest.UsageError("Invalid DPO root path")
+
+    return str(Path(path).resolve())
+
+
+@pytest.fixture(scope="session")
+def dpo_server(
+    pytestconfig: pytest.Config,
+    dpo_root: str | None,
+) -> str | None:
+    if dpo_root is None:
+        return None
+
+    path = pytestconfig.getoption("dpo_server")
+
+    if not isinstance(path, str):
+        raise pytest.UsageError("Invalid DPO server path")
+
+    return str((Path(dpo_root) / path).resolve())
+
+
+@pytest.fixture(scope="session")
+def dpo_client(pytestconfig: pytest.Config) -> str:
+    path = pytestconfig.getoption("dpo_client")
+
+    if not isinstance(path, str):
+        raise pytest.UsageError("Invalid DPO client path")
+
+    return str(Path(path).resolve())
 
 
 @pytest.fixture(scope="session")
