@@ -73,7 +73,7 @@ the Go-compatible asynchronous-update semantics.
 ## Wire codec
 
 The rate-limit wire codec can be built and tested without starting Redis or
-gRPC. Run `make test-wire`; see [the wire codec guide](docs/ratelimit_wire.md)
+gRPC. Run `make test-conversion`. See [the wire codec guide](docs/ratelimit_wire.md)
 for the JSON fixtures, output files, and standalone library.
 
 ## Verify
@@ -93,8 +93,9 @@ listed in `third_party/ratelimit/go.mod`.
 
 ```sh
 uv sync --locked          # once: create .venv from uv.lock
-make test                 # config, wire, conversion GoogleTests, and C++ smoke
-make test-grpc-conversion # conversion GoogleTests only
+make test                 # config, C++ smoke scenarios and conversion GoogleTests
+make test-conversion      # JSON, protobuf, xRPC, fast path, and packet codec
+make test-grpc-conversion # protobuf request and response conversions only
 make test-grpc-service    # typed service GoogleTest with a temporary Redis container
 make test-parity          # build the Go reference and run pytest parity
 make test-redis-pool      # Redis connection reuse, capacity, and recovery
@@ -114,8 +115,9 @@ Docker-based `test-backend-modes`, and the sanitizer builds.
 Tests are grouped by what they exercise: `tests/parity/` (C++/Go scenario
 parity and the comparator), `tests/integration/` (black-box integration, Go
 reference vectors, Redis Cluster/Sentinel), `tests/resilience/` (load,
-restarts, Redis connection pool), `tests/dpo/` (DPO socket client), and
-`tests/cpp/` (C++ unit tests built by the Makefile). Shared code lives in
+restarts, Redis connection pool), `tests/dpo/` (DPO socket client),
+`tests/conversion/` (C++ conversion GoogleTests), and `tests/cpp/` (config).
+The typed service test lives in `tests/grpc_service_test.cc`. Shared code lives in
 `tests/parity_suite/`, `tests/common/` and `tests/conftest.py`; data files in
 `tests/fixtures/`.
 

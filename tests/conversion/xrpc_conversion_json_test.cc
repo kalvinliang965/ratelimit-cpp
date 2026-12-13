@@ -7,20 +7,19 @@
 #include <limits>
 #include <stdexcept>
 #include <vector>
-#include <utility>
 #include <string>
 
+#include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
 namespace {
 
 // Example budget; a transport should calculate its own limit.
 constexpr size_t kMaxPayload = 1500 - 34;
-using Request = rlc::RateLimitRequest;
-using Entry = rlc::RateLimitDescriptor::Entry;
-using Unit = rlc::RateLimitUnit;
-using Descriptor = rlc::RateLimitDescriptor;
 using json = nlohmann::json;
+
+// Response fixtures use raw strings and structured times. Keep these helpers
+// separate from the DPO client's protobuf JSON output.
 
 // Read a JSON integer without silently wrapping negative or oversized values.
 uint64_t ReadUnsigned(const json& value, const std::string& name, uint64_t maximum) {
@@ -36,40 +35,6 @@ uint64_t ReadUnsigned(const json& value, const std::string& name, uint64_t maxim
     }
     if (result > maximum) throw std::runtime_error(name + " is too large");
     return result;
-}
-
-// Write from the descriptor itself, so this tests conversion in both directions.
-void WriteDescriptorToJson(json& output, const Descriptor& descriptor) {
-    output = json::object();
-    output["entries"] = json::array();
-    for (const auto& entry : descriptor.entries()) {
-        output["entries"].push_back({
-            {"key", entry.key()},
-            {"value", entry.value()}
-        });
-    }
-    if (descriptor.has_limit()) {
-        output["limit"] = {
-            {"requests_per_unit", descriptor.limit().requests_per_unit()},
-            {"unit", rlc::to_string(descriptor.limit().unit())}
-        };
-    }
-    if (descriptor.has_hits_addend()) {
-        output["hits_addend"] = *descriptor.hits_addend();
-    }
-    output["is_negative_hits"] = descriptor.is_negative_hits();
-}
-
-void WriteRequestToJson(json& output, const Request& request) {
-    output = json::object();
-    output["domain"] = request.domain();
-    output["hits_addend"] = request.hits_addend();
-    output["descriptors"] = json::array();
-    for (const auto& descriptor : request.descriptors()) {
-        json json_descriptor;
-        WriteDescriptorToJson(json_descriptor, descriptor);
-        output["descriptors"].push_back(json_descriptor);
-    }
 }
 
 using Response = rlc::RateLimitResponse;
@@ -245,65 +210,76 @@ void WriteResponseToJson(json& output, const Response& response) {
     if (response.quota_) output["quota"] = WriteQuotaToJson(*response.quota_);
 }
 
-// Write before comparing so a failed check leaves output that you can inspect.
-void WriteAndCompare(const std::string& path, const json& document, const json& output) {
-    std::filesystem::create_directories("build/ratelimit_wire_output");
-    std::ofstream file(path);
+// A path supplied with --request or --response replaces the corresponding fixture.
+std::string fixture_path;
+
+json ReadFixture(const std::string& name) {
+    const auto path = fixture_path.empty() ? "tests/fixtures/ratelimit_wire/" + name : fixture_path;
+    std::ifstream file(path);
     if (!file) throw std::runtime_error("could not open " + path);
+    json document;
+    file >> document;
+    return document;
+}
+
+void WriteAndCompare(const std::string& name, const json& document, const json& output) {
+    const std::filesystem::path directory = WIRE_OUTPUT_DIR;
+    std::filesystem::create_directories(directory);
+    const auto path = directory / name;
+    std::ofstream file(path);
+    ASSERT_TRUE(file) << path;
     file << output.dump(2) << '\n';
     file.close();
-    if (!file) throw std::runtime_error("could not write " + path);
-    if (document != output)
-        throw std::runtime_error("JSON differs: inspect " + path);
-    std::cout << "JSON matches: " << path << '\n';
+    ASSERT_TRUE(file) << path;
+    EXPECT_EQ(document, output) << path;
+}
+
+TEST(XrpcJsonTest, Request) {
+    const auto document = ReadFixture("request.json");
+    const auto request = rlc::MakeRequestFromJson(document);
+    WriteAndCompare("request_native.json", document, rlc::MakeJsonFromRequest(request));
+
+    const auto bytes = xrpc_conversion::encode_request(request, kMaxPayload);
+    const auto decoded = xrpc_conversion::decode_request(bytes.data(), bytes.size(), kMaxPayload);
+    WriteAndCompare("request_out.json", document, rlc::MakeJsonFromRequest(decoded));
+}
+
+TEST(XrpcJsonTest, Response) {
+    const auto document = ReadFixture("response.json");
+    const auto response = MakeResponseFromJson(document);
+    json native_json;
+    WriteResponseToJson(native_json, response);
+    WriteAndCompare("response_native.json", document, native_json);
+
+    const auto bytes = xrpc_conversion::encode_response(response, kMaxPayload);
+    // The overall code travels in the fixed DPO header.
+    const auto decoded = xrpc_conversion::decode_response(
+        bytes.data(), bytes.size(), response.overall_code_, kMaxPayload);
+    json decoded_json;
+    WriteResponseToJson(decoded_json, decoded);
+    WriteAndCompare("response_out.json", document, decoded_json);
+}
+
+TEST(XrpcJsonTest, Descriptor) {
+    const auto descriptor = ReadFixture("descriptor.json");
+    const json document = {{"domain", ""}, {"hits_addend", 0},
+                           {"descriptors", json::array({descriptor})}};
+    EXPECT_EQ(rlc::MakeJsonFromRequest(rlc::MakeRequestFromJson(document)), document);
 }
 
 } // namespace
 
+// Keep the documented single-fixture commands alongside GoogleTest's flags.
 int main(int argc, char** argv) {
-    try {
-        const bool response_mode = argc >= 2 && std::string(argv[1]) == "--response";
-        const bool request_mode = argc == 1 ||
-            (argc >= 2 && std::string(argv[1]) == "--request");
-        if ((!response_mode && !request_mode) || argc > 3)
-            throw std::runtime_error("usage: ./out [--request|--response [fixture.json]]");
-
-        const std::string kind = response_mode ? "response" : "request";
-        const std::string input_path = argc == 3 ? argv[2] : "tests/fixtures/ratelimit_wire/" + kind + ".json";
-        std::ifstream input(input_path);
-        if (!input) throw std::runtime_error("could not open " + input_path);
-        json document;
-        input >> document;
-
-        json native_json, decoded_json;
-        size_t byte_count = 0;
-        if (response_mode) {
-            // Phase 1: fixture JSON -> C++ response -> JSON.
-            const auto response = MakeResponseFromJson(document);
-            WriteResponseToJson(native_json, response);
-            WriteAndCompare("build/ratelimit_wire_output/response_native.json", document, native_json);
-
-            // Phase 2: C++ response -> payload bytes -> C++ response -> JSON.
-            const auto bytes = xrpc_conversion::encode_response(response, kMaxPayload);
-            // In the real client, this code comes from the fixed DPO header.
-            const auto decoded = xrpc_conversion::decode_response(
-                bytes.data(), bytes.size(), response.overall_code_, kMaxPayload);
-            WriteResponseToJson(decoded_json, decoded);
-            byte_count = bytes.size();
-        } else {
-            const auto request = rlc::MakeRequestFromJson(document);
-            WriteRequestToJson(native_json, request);
-            WriteAndCompare("build/ratelimit_wire_output/request_native.json", document, native_json);
-            const auto bytes = xrpc_conversion::encode_request(request, kMaxPayload);
-            const auto decoded = xrpc_conversion::decode_request(bytes.data(), bytes.size(), kMaxPayload);
-            WriteRequestToJson(decoded_json, decoded);
-            byte_count = bytes.size();
+    ::testing::InitGoogleTest(&argc, argv);
+    if (argc > 1) {
+        const std::string mode = argv[1];
+        if ((mode != "--request" && mode != "--response") || argc > 3) {
+            std::cerr << "usage: " << argv[0] << " [--request|--response [fixture.json]]\n";
+            return 1;
         }
-        WriteAndCompare("build/ratelimit_wire_output/" + kind + "_out.json", document, decoded_json);
-        std::cout << "Encoded and decoded " << byte_count << " payload bytes\n";
-        return 0;
-    } catch (const std::exception& error) {
-        std::cerr << "Error: " << error.what() << '\n';
-        return 1;
+        ::testing::GTEST_FLAG(filter) = mode == "--request" ? "XrpcJsonTest.Request" : "XrpcJsonTest.Response";
+        if (argc == 3) fixture_path = argv[2];
     }
+    return RUN_ALL_TESTS();
 }

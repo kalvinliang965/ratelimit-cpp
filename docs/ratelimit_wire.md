@@ -5,26 +5,31 @@ It does not include gRPC, Protobuf, or generated DPO headers.
 
 - `include/xrpc_conversion.h` declares the interface and payload limits.
 - `src/xrpc_conversion.cc` implements the encoder and decoder.
-- `tests/cpp/xrpc_conversion_test.cc` uses GoogleTest for known bytes, optional
+- `include/request_json.h` exposes `rlc::MakeRequestFromJson` and
+  `rlc::MakeJsonFromRequest` for the request fixture format.
+- `tests/conversion/xrpc_conversion_test.cc` uses GoogleTest for known bytes, optional
   fields, malformed input, binary data, and payload boundaries.
-- `tests/cpp/xrpc_conversion_json.cc` provides JSON-to-C++ and wire round trips.
+- `tests/conversion/xrpc_conversion_json_test.cc` checks both native and wire
+  round trips against the original fixtures.
 - `tests/fixtures/ratelimit_wire/` contains example JSON inputs.
 
 From the repository root:
 
 ```sh
-make test-wire
+make test-conversion
 ./build/xrpc-conversion-json --request
 ./build/xrpc-conversion-json --response
 ```
 
-The JSON exercise writes its results to `build/ratelimit_wire_output/` and
-compares parsed JSON values with the inputs. Pass a fixture path after the mode
-to test another input. The fixture uses JSON text strings for raw body and
-header values; the codec itself supports arbitrary bytes.
+The JSON GoogleTests write their results to `build/ratelimit_wire_output/`
+under the selected build directory. Pass a fixture path after the mode to test
+another input. Response fixtures use JSON text strings for raw body and header
+values and objects for times. The codec supports arbitrary bytes. The DPO
+client's `--json` output follows protobuf JSON conventions, including base64
+for bytes and strings for timestamps and durations.
 
 The response's `overall_code` belongs in the DPO header rather than the
-payload. The demo passes it separately to `decode_response`, just as a DPO
+payload. The test passes it separately to `decode_response`, just as a DPO
 handler must do. Callers pass the maximum payload size to each codec function. The
 DPO caller subtracts its header size from its packet buffer budget; that budget
 is separate from the network MTU.

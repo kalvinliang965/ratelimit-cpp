@@ -4,6 +4,8 @@
 #include <nlohmann/json.hpp>
 
 namespace rlc {
-// Convert the JSON request format used by the XRPC examples to native types.
+// The xRPC request format uses numeric hit counts and symbolic limit units.
+// Absent descriptor overrides and hit counts are omitted on output.
 RateLimitRequest MakeRequestFromJson(const nlohmann::json& document);
+nlohmann::json MakeJsonFromRequest(const RateLimitRequest& request);
 }

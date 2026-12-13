@@ -98,6 +98,26 @@ Descriptor MakeDescriptorFromJson(const json& document) {
     return MakeDescriptor(entries, limit, hits_addend, is_negative);
 }
 
+void WriteDescriptorToJson(json& output, const Descriptor& descriptor) {
+    output = json::object();
+    output["entries"] = json::array();
+    for (const auto& entry : descriptor.entries()) {
+        output["entries"].push_back({
+            {"key", entry.key()},
+            {"value", entry.value()}
+        });
+    }
+    if (descriptor.has_limit()) {
+        output["limit"] = {
+            {"requests_per_unit", descriptor.limit().requests_per_unit()},
+            {"unit", rlc::to_string(descriptor.limit().unit())}
+        };
+    }
+    if (descriptor.has_hits_addend()) {
+        output["hits_addend"] = *descriptor.hits_addend();
+    }
+    output["is_negative_hits"] = descriptor.is_negative_hits();
+}
 
 } // namespace
 
@@ -123,5 +143,17 @@ Request MakeRequestFromJson(const json& document) {
     return request;
 }
 
+json MakeJsonFromRequest(const Request& request) {
+    json output = json::object();
+    output["domain"] = request.domain();
+    output["hits_addend"] = request.hits_addend();
+    output["descriptors"] = json::array();
+    for (const auto& descriptor : request.descriptors()) {
+        json json_descriptor;
+        WriteDescriptorToJson(json_descriptor, descriptor);
+        output["descriptors"].push_back(std::move(json_descriptor));
+    }
+    return output;
+}
 
 } // namespace rlc
