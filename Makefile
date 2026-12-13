@@ -9,7 +9,7 @@ PYTHON ?= uv run --locked python
 else
 PYTHON ?= python3
 endif
-BUILD ?= build
+BUILD ?= build/default
 PREFIX ?= /usr/local
 
 GO_BUILD_CACHE ?= $(CURDIR)/.cache/go-build
@@ -58,8 +58,8 @@ OBJECTS := $(patsubst src/%.cc,$(BUILD)/obj/%.o,$(SOURCES))
 
 SERVICE_OBJECTS := $(filter-out $(BUILD)/obj/main.o,$(OBJECTS))
 
-ASAN_BUILD ?= build-asan
-TSAN_BUILD ?= build-tsan
+ASAN_BUILD ?= build/asan
+TSAN_BUILD ?= build/tsan
 
 ASAN_CXXFLAGS := -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined
 ASAN_LDFLAGS := $(LOCAL_LDFLAGS) -fsanitize=address,undefined
@@ -89,7 +89,7 @@ DEPS := $(OBJECTS:.o=.d) \
 all: $(BUILD)/ratelimit-cpp
 
 help:
-	@echo 'make [-j4]           Build the standalone C++ service'
+	@echo 'make [-j4]           Build the standalone C++ service in $(BUILD)'
 
 	@echo 'make test            Config, C++ smoke scenarios and conversion GoogleTests'
 	@echo 'make test-all        Local C++ and pytest suites (Go required)'
@@ -102,9 +102,11 @@ help:
 	@echo 'make test-integration Black-box Redis/gRPC/restart/failure checks (C++/Go)'
 	@echo 'make test-go-reference-vectors Unmodified Go test fixtures through real C++/Go services'
 	@echo 'make test-redis-pool C++ Redis pool tests for idle connections Redis closed (Linux, openssl)'
-	@echo 'make dpo-client      Build the DPO UDP socket client (build/ratelimit-client-socket)'
+	@echo 'make dpo-client      Build the DPO UDP socket client ($(BUILD)/ratelimit-client-socket)'
 	@echo 'make test-dpo-client Packet codec test plus captured-packet checks against a mock UDP peer'
 	@echo 'make test-backend-modes Redis Cluster/Sentinel C++/Go parity (starts Docker containers)'
+	@echo 'make asan            Build with ASan/UBSan in $(ASAN_BUILD)'
+	@echo 'make tsan            Build with TSan in $(TSAN_BUILD)'
 	@echo 'make test-asan       ASan/UBSan build, then the C++ load suite'
 	@echo 'make test-tsan       TSan build, then the C++ load suite (if the runtime supports it)'
 	@echo 'make run             Run using environment configuration'
@@ -112,8 +114,9 @@ help:
 	@echo 'make deps            Download unprivileged Ubuntu build dependencies into .deps/'
 	@echo 'make docker-build    Build the C++ runtime and external gRPC client images cleanly'
 	@echo 'make docker-test     Run the Docker Redis/gRPC/restart/Go-parity validation'
-	@echo 'make clean           Remove generated build files'
+	@echo 'make clean           Remove the selected build directory ($(BUILD))'
 	@echo ''
+	@echo 'Override output directories with BUILD, ASAN_BUILD and TSAN_BUILD.'
 	@echo 'Python suites use uv (uv.lock) if installed, else python3; PYTHON=... overrides.'
 	@echo 'Pass pytest options with PYTEST_ARGS, e.g. make test-parity PYTEST_ARGS="-k metadata -v"'
 
@@ -256,7 +259,7 @@ $(BUILD)/config-test: tests/cpp/config_test.cc $(BUILD)/obj/config.o $(PROTO_OBJ
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
 test-unit: $(BUILD)/config-test
-	./$(BUILD)/config-test
+	$(BUILD)/config-test
 
 python-protos: $(BUILD)/api.pb
 	$(PYTHON) scripts/python_protos.py $< $(BUILD)/python
@@ -309,7 +312,7 @@ test-tsan: tsan
 		$(PYTEST) tests/resilience/test_load.py --cpp=$(TSAN_BUILD)/ratelimit-cpp --generated=$(TSAN_BUILD)/python $(PYTEST_ARGS)
 test: test-unit test-smoke test-conversion
 run: all
-	./$(BUILD)/ratelimit-cpp
+	$(BUILD)/ratelimit-cpp
 install: all
 	install -d $(DESTDIR)$(PREFIX)/bin
 	install -m755 $(BUILD)/ratelimit-cpp $(DESTDIR)$(PREFIX)/bin/ratelimit

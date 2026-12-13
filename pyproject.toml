@@ -15,6 +15,9 @@ dependencies = [
 # The tests are scripts run from tests/, not an installable package.
 package = false
 
+[tool.pyright]
+extraPaths = ["build/default/python"]
+
 [dependency-groups]
 dev = [
     "pytest>=8",
@@ -25,5 +28,5 @@ testpaths = ["tests"]
 # Only test_*.py.  The older *_test.py files are CLI scripts whose test_*
 # functions take arguments; the test_*.py modules call them.
 python_files = ["test_*.py"]
-# Runs share fixed paths under build/ and real processes; keep output readable.
+# Runs share fixed paths under build/default/ and real processes; keep output readable.
 addopts = "-ra"

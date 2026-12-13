@@ -202,7 +202,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cpp", required=True, help="C++ standalone server binary")
     parser.add_argument("--go", required=True, help="original Go service binary")
-    parser.add_argument("--generated", default="build/python", help="generated Python protobuf modules")
+    parser.add_argument("--generated", default="build/default/python", help="generated Python protobuf modules")
     parser.add_argument("--vectors", default=str(DEFAULT_VECTORS), help="JSON vector corpus")
     parser.add_argument("--filter", default="", help="only run vector IDs containing this text")
     parser.add_argument("--keep-logs", action="store_true")

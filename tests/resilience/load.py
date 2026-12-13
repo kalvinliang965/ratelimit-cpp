@@ -539,7 +539,7 @@ def main():
     parser.add_argument("--go", help="Optional original Go reference binary")
     parser.add_argument(
         "--generated",
-        default="build/python",
+        default="build/default/python",
         help="Generated Python protobuf directory",
     )
     parser.add_argument("--keep-logs", action="store_true")

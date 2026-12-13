@@ -3,7 +3,7 @@
 Pass --go to compare responses, application errors, and final Redis state.
 The malformed-wire case requires INTERNAL and logs error-detail differences.
 
-    uv run --locked pytest tests/parity/test_parity.py --go=build/ratelimit-go -k metadata
+    uv run --locked pytest tests/parity/test_parity.py --go=build/default/ratelimit-go -k metadata
 """
 
 import pytest

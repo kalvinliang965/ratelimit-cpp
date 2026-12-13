@@ -5,7 +5,7 @@ with the Makefile's paths as defaults.  Every test starts the real processes
 it needs; only these options and the generated modules are shared.
 
     uv run --locked pytest                                   # C++ only
-    uv run --locked pytest --go=build/ratelimit-go           # plus C++/Go parity
+    uv run --locked pytest --go=build/default/ratelimit-go           # plus C++/Go parity
 """
 
 import argparse
@@ -25,7 +25,7 @@ def pytest_addoption(parser):
 
     group.addoption(
         "--cpp",
-        default="build/ratelimit-cpp",
+        default="build/default/ratelimit-cpp",
         help="C++ service binary (default: %(default)s)",
     )
 
@@ -38,7 +38,7 @@ def pytest_addoption(parser):
 
     group.addoption(
         "--generated",
-        default="build/python",
+        default="build/default/python",
         help="generated Python protobuf directory from `make python-protos` (default: %(default)s)",
     )
 
@@ -66,7 +66,7 @@ def pytest_addoption(parser):
 
     group.addoption(
         "--dpo-client",
-        default="build/ratelimit-client-socket",
+        default="build/default/ratelimit-client-socket",
         help="DPO client executable relative to the working directory",
     )
 

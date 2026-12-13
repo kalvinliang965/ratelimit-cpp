@@ -16,6 +16,14 @@ sudo apt-get install build-essential pkg-config protobuf-compiler protobuf-compi
 make -j"$(nproc)"
 ```
 
+The default build writes binaries, generated files and test outputs to
+`build/default/`. The sanitizer targets use separate directories,
+`build/asan/` for `make asan` and `build/tsan/` for `make tsan`.
+
+Use `make BUILD=build/custom test` to select another output directory.
+The sanitizer targets have independent `ASAN_BUILD` and `TSAN_BUILD`
+overrides. `make clean` removes only the selected `BUILD` directory.
+
 If system package installation is unavailable, `make deps` downloads the gRPC
 and Redis development packages into `.deps/` without root access. It does not
 modify the host. The host still needs the standard compiler, Protobuf,
@@ -29,7 +37,7 @@ RUNTIME_SUBDIRECTORY=. \
 RUNTIME_APPDIRECTORY=. \
 RUNTIME_WATCH_ROOT=false \
 REDIS_SOCKET_TYPE=tcp REDIS_URL=127.0.0.1:6379 \
-./build/ratelimit-cpp
+./build/default/ratelimit-cpp
 ```
 
 For the existing lab compose files, mount the policy at
@@ -123,15 +131,15 @@ The typed service test lives in `tests/grpc_service_test.cc`. Shared code lives 
 
 The suites are pytest modules (`tests/*/test_*.py`, one test per scenario), and
 `--generated` points at the protobuf modules `make python-protos` writes to
-`build/python`; they are not Python dependencies. pytest can be run directly
-after building; tests whose binaries or files are missing are skipped with the
-reason:
+`build/default/python`; they are not Python dependencies. pytest can be run directly
+after building. For a custom build, pass the corresponding `--cpp`, `--generated`,
+`--go` and `--dpo-client` paths as needed. Make passes the paths automatically.
 
 ```sh
 uv run --locked pytest -v                                    # C++ only
-uv run --locked pytest --go=build/ratelimit-go -v            # plus C++/Go parity and integration
-uv run --locked pytest tests/parity/test_parity.py --go=build/ratelimit-go -k metadata -v
-uv run --locked pytest --go=build/ratelimit-go --docker-backends -k backend_mode   # Cluster/Sentinel
+uv run --locked pytest --go=build/default/ratelimit-go -v            # plus C++/Go parity and integration
+uv run --locked pytest tests/parity/test_parity.py --go=build/default/ratelimit-go -k metadata -v
+uv run --locked pytest --go=build/default/ratelimit-go --docker-backends -k backend_mode   # Cluster/Sentinel
 ```
 
 Write these options as `--option=value` (for example
@@ -151,7 +159,7 @@ each executable. Add `--tls` to use a TLS-only Redis fixture.
 
 ```sh
 make all python-protos
-uv run --locked python scripts/diagnostics/redis_pool.py --cpp=build/ratelimit-cpp
+uv run --locked python scripts/diagnostics/redis_pool.py --cpp=build/default/ratelimit-cpp
 ```
 
 The checked-in `proto/reference.pb` pins the exact API descriptors imported by

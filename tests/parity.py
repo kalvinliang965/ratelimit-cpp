@@ -13,7 +13,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cpp", required=True, type=Path, help="Path to the standalone C++ binary")
     parser.add_argument("--go", type=Path, help="Optional Go reference binary for differential tests")
-    parser.add_argument("--generated", type=Path, default=Path("build/python"),
+    parser.add_argument("--generated", type=Path, default=Path("build/default/python"),
                         help="Generated Python protobuf directory")
     parser.add_argument("--filter", default="", help="Run cases whose name contains this string")
     parser.add_argument("--keep-logs", action="store_true")

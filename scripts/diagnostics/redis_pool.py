@@ -12,7 +12,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cpp", type=Path, action="append", required=True,
                         help="C++ service executable (repeat to compare builds)")
-    parser.add_argument("--generated", type=Path, default=repo / "build/python",
+    parser.add_argument("--generated", type=Path, default=repo / "build/default/python",
                         help="Directory created by make python-protos")
     parser.add_argument("--tls", action="store_true", help="Start a TLS-only Redis")
     parser.add_argument("--requests", type=int, default=24, help="Number of warm-up RPCs")

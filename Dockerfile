@@ -26,12 +26,11 @@ COPY Makefile ./
 COPY include ./include
 COPY proto ./proto
 COPY src ./src
-RUN make -j"$(nproc)"
+RUN make -j"$(nproc)" install
 
 FROM build AS runtime
 
 RUN useradd --system --uid 10001 --create-home ratelimit
-COPY --from=build /src/build/ratelimit-cpp /usr/local/bin/ratelimit
 
 USER 10001
 EXPOSE 8080 8081 6070

@@ -17,12 +17,12 @@ From the repository root:
 
 ```sh
 make test-conversion
-./build/xrpc-conversion-json --request
-./build/xrpc-conversion-json --response
+./build/default/xrpc-conversion-json --request
+./build/default/xrpc-conversion-json --response
 ```
 
-The JSON GoogleTests write their results to `build/ratelimit_wire_output/`
-under the selected build directory. Pass a fixture path after the mode to test
+The JSON GoogleTests write their results to `$(BUILD)/ratelimit_wire_output/`
+(default `build/default/ratelimit_wire_output/`). Pass a fixture path after the mode to test
 another input. Response fixtures use JSON text strings for raw body and header
 values and objects for times. The codec supports arbitrary bytes. The DPO
 client's `--json` output follows protobuf JSON conventions, including base64
@@ -38,5 +38,5 @@ Fields must fit their wire length/count types and the caller-provided payload bu
 The DPO application and its client must use limits that fit their packet
 buffers and agree on the payload format.
 
-For linking from another C++ program, `make build/libxrpc_conversion.a` builds
+For linking from another C++ program, `make build/default/libxrpc_conversion.a` builds
 a standalone static library. Include `xrpc_conversion.h` and link that library.
