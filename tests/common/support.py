@@ -3,8 +3,9 @@
 import socket
 
 
-def free_port():
-    with socket.socket() as sock:
+# socket.SOCK_DGRAM = udp
+def free_port(sock_type: int = socket.SOCK_STREAM):
+    with socket.socket(socket.AF_INET, sock_type) as sock:
         sock.bind(("127.0.0.1", 0))
         return sock.getsockname()[1]
 
@@ -13,8 +14,10 @@ def redis_command(port, *args):
     """Tiny RESP client, avoiding a Python redis dependency."""
     with socket.create_connection(("127.0.0.1", port), timeout=3) as sock:
         data = [str(a).encode() for a in args]
-        sock.sendall(b"*%d\r\n" % len(data) + b"".join(
-            b"$%d\r\n" % len(arg) + arg + b"\r\n" for arg in data))
+        sock.sendall(
+            b"*%d\r\n" % len(data)
+            + b"".join(b"$%d\r\n" % len(arg) + arg + b"\r\n" for arg in data)
+        )
         stream = sock.makefile("rb")
 
         def read():
@@ -46,4 +49,8 @@ def encoded(response):
     # payload level too.
     if isinstance(response, bytes):
         return response
-    return repr(response).encode() if isinstance(response, tuple) else response.SerializeToString(deterministic=True)
+    return (
+        repr(response).encode()
+        if isinstance(response, tuple)
+        else response.SerializeToString(deterministic=True)
+    )
