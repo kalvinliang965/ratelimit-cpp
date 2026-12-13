@@ -70,6 +70,13 @@ def pytest_addoption(parser):
         help="DPO client executable relative to the working directory",
     )
 
+    group.addoption(
+        "--dpo-network-config",
+        type=str,
+        default="tests/dpo/network-config.yml",
+        help="DPO network configuration file relative to the working directory",
+    )
+
 
 def pytest_configure(config):
     # Load the generated modules once, before collection.  If they are missing,
@@ -115,6 +122,16 @@ def pytest_terminal_summary(terminalreporter, config):
         terminalreporter.write_line(
             "%s: %d request comparisons" % (label, runner.comparisons)
         )
+
+
+@pytest.fixture(scope="session")
+def dpo_network_config(pytestconfig: pytest.Config) -> Path:
+    path = pytestconfig.getoption("dpo_network_config")
+
+    if not isinstance(path, str):
+        raise pytest.UsageError("Invalid DPO network configuration path")
+
+    return Path(path).resolve()
 
 
 @pytest.fixture(scope="session")
@@ -174,7 +191,14 @@ def generated(pytestconfig: pytest.Config, protos) -> str:
 
 
 @pytest.fixture(scope="session")
-def options(pytestconfig, protos):
+def options(
+    pytestconfig,
+    protos,
+    dpo_root: str | None,
+    dpo_server: str | None,
+    dpo_client: str,
+    dpo_network_config: Path,
+):
     _ = protos
     cpp = Path(pytestconfig.getoption("cpp")).resolve()
     if not os.access(cpp, os.X_OK):
@@ -184,10 +208,16 @@ def options(pytestconfig, protos):
         go = Path(go).resolve()
         if not os.access(go, os.X_OK):
             raise pytest.UsageError("--go is not an executable: %s" % go)
+
     return argparse.Namespace(
         cpp=str(cpp),
         go=str(go) if go else None,
         generated=str(Path(pytestconfig.getoption("generated")).resolve()),
+        # dpo stuff
+        dpo_root=dpo_root,
+        dpo_server=dpo_server,
+        dpo_client=dpo_client,
+        dpo_network_config=dpo_network_config,
         keep_logs=pytestconfig.getoption("keep_logs"),
         client_image=os.environ.get(
             "BACKEND_MODES_CLIENT_IMAGE", "ratelimit-cpp-validation-client:latest"

@@ -1,0 +1,10 @@
+network:
+  - local:
+      type: server
+      id: 0
+      control_addr: 127.0.0.1:7200
+      data_addr:
+        mac: "00:00:00:00:00:00"
+        ip: 127.0.0.1
+        port: 8500
+

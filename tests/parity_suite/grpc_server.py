@@ -8,6 +8,8 @@ from common.support import free_port
 from . import scenarios
 from .server import Server as _BaseServer
 
+from .hints import RpcResponse
+
 METHOD = "/envoy.service.ratelimit.v3.RateLimitService/ShouldRateLimit"
 
 
@@ -54,7 +56,7 @@ class GrpcServer(_BaseServer):
                 pass
         raise AssertionError("gRPC server did not become ready")
 
-    def call(self, request):
+    def call(self, request) -> RpcResponse:
         try:
             return self.rpc(request, timeout=5)
         except grpc.RpcError as error:

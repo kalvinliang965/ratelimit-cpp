@@ -15,6 +15,9 @@ from copy import copy
 
 @pytest.fixture(scope="session")
 def parity_runners(options, report_comparisons) -> List[Runner]:
+
+    # print(vars(options))
+
     runners: List[Runner] = []
 
     if options.cpp:
@@ -26,6 +29,14 @@ def parity_runners(options, report_comparisons) -> List[Runner]:
         cpp_options.go = None
         # cpp only == our predefined behavior
         runners.append(report_comparisons("parity (C++ only)", Runner(cpp_options)))
+
+    if options.dpo_server and options.dpo_client and options.dpo_network_config:
+        dpo_options = copy(options)
+        dpo_options.cpp = None
+        dpo_options.go = None
+
+        # cpp only == our predefined behavior
+        runners.append(report_comparisons("parity (DPO only)", Runner(dpo_options)))
 
     assert runners, "No parity runners configured"
 

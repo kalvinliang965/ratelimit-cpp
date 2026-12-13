@@ -160,3 +160,6 @@ class Server:
                 process.wait(timeout=3)
         for output in self.logs:
             output.close()
+
+    def start(self):
+        raise NotImplementedError("Subclasses must implement start()")

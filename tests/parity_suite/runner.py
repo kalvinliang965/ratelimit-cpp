@@ -15,7 +15,8 @@ from common.support import encoded
 from . import scenarios
 from .comparison import comparable
 from .grpc_server import GrpcServer
-from .server import Server as _BaseServer
+from .dpo_server import DpoServer
+from .server import Server as Server
 from .scenarios import expected, one, policy, rule
 
 from .hints import Response
@@ -62,15 +63,23 @@ class Runner:
         backends = [
             ("cpp", GrpcServer, self.args.cpp),
             ("go", GrpcServer, self.args.go),
+            ("dpo", DpoServer, getattr(self.args, "dpo", None)),
         ]
 
-        servers: List[_BaseServer] = []
+        servers: List[Server] = []
         success = False
         try:
             for label, server_type, binary in backends:
                 if not binary:
                     continue
-                server = server_type(binary, directory / label, config, settings)
+
+                # TODO: implement dpo initialization
+                if server_type is DpoServer:
+                    continue
+
+                server: Server = server_type(
+                    binary, directory / label, config, settings
+                )
                 servers.append(server)
                 server.start()
 
